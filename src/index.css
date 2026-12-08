@@ -1,0 +1,53 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html {
+  -webkit-tap-highlight-color: transparent;
+  background: #f3efe6;
+}
+
+body {
+  overscroll-behavior-y: contain;
+  color: #17261e;
+  font-family: Manrope, system-ui, Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Urdu: Nastaliq (bundled, offline). Latin text and numbers keep Manrope via unicode-range. */
+html[lang='ur'] body {
+  font-family: Manrope, 'Noto Nastaliq Urdu', system-ui, sans-serif;
+  line-height: 2;
+}
+html[lang='ur'] {
+  font-size: 112.5%;
+}
+html[lang='ur'] .truncate {
+  padding-block: 0.2em;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum';
+}
+
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.pb-safe {
+  padding-bottom: max(env(safe-area-inset-bottom), 0px);
+}
+
+.press {
+  transition: transform 0.08s ease, background-color 0.15s ease;
+}
+.press:active {
+  transform: scale(0.97);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

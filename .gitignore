@@ -1,0 +1,12 @@
+node_modules
+dist
+*.tsbuildinfo
+
+# Secrets: never commit (Vercel / Supabase keys live in .env.local)
+.env
+.env*
+!.env.example
+*.local
+
+# Vercel project link
+.vercel
