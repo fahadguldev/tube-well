@@ -2,6 +2,7 @@ import { useI18n } from '../lib/i18n';
 import { useSyncStatus } from '../lib/hooks';
 import { useOnline } from '../lib/device';
 import { Icon } from './Icon';
+import { settings } from '../lib/settings';
 
 /** Quiet status line. Never a pop-up: data is always safe on the phone. */
 export function SyncBadge() {
@@ -11,7 +12,15 @@ export function SyncBadge() {
   let icon = 'check';
   let label = t('syncOff');
   let tone = 'text-ink-mute';
-  if (s.state !== 'off' && s.state !== 'signed-out') {
+  if (settings.testMode) {
+    label = t('syncPractice');
+    tone = 'text-wheat-600';
+  } else if (s.state === 'signed-out') {
+    // The cloud is set up but nobody is signed in: records are NOT backed up. Say so plainly.
+    icon = 'cloud';
+    label = t('syncSignedOut');
+    tone = 'text-owe-600';
+  } else if (s.state !== 'off') {
     if (!online || s.state === 'offline') {
       icon = 'cloud';
       label = s.pending ? t('syncPending', { n: s.pending }) : t('syncOffline');

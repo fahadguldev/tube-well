@@ -92,6 +92,10 @@ export function getClient(): SupabaseClient | null {
 export function resetClient() {
   client = null;
 }
+/** Only used by tests to plug in a pretend cloud. */
+export function _setClient(c: SupabaseClient | null) {
+  client = c;
+}
 
 async function countPending(): Promise<number> {
   let n = 0;
@@ -101,6 +105,10 @@ async function countPending(): Promise<number> {
 
 let running = false;
 let again = false;
+/** Quick extra rounds in a row (capped, so a stuck record can never loop forever). */
+let followUps = 0;
+/** Only used by tests: true while a sync round is running or queued. */
+export const _syncBusy = () => running || again;
 
 /** Returns true if a duplicate starting price was removed (so another sync should push that removal). */
 export async function dedupeStartingPrice(): Promise<boolean> {
@@ -112,6 +120,87 @@ export async function dedupeStartingPrice(): Promise<boolean> {
   return true;
 }
 
+const EPOCH = '1970-01-01T00:00:00Z';
+/**
+ * Re-read this much of the recent past on every pull. A row gets its server time when its save
+ * starts but only becomes visible when the save finishes, so a slow save from another phone can
+ * appear "in the past". Reading the overlap again is harmless: merging the same row twice changes nothing.
+ */
+const OVERLAP_MS = 5 * 60_000;
+const PAGE = 1000;
+/** Bumped when the download logic changes, so every phone does one full re-download to fill any gaps. */
+const CURSOR_VERSION = 'v2';
+const cursorKey = (t: TableName) => `${DB_NAME}.${CURSOR_VERSION}.${t}`;
+
+/** Upload rows; mark each one saved only if it was not changed again while uploading. */
+async function pushTable(sb: SupabaseClient, t: TableName): Promise<string | null> {
+  const markSynced = (chunk: any[]) =>
+    db.transaction('rw', db.table(t), async () => {
+      for (const r of chunk) {
+        const cur = await db.table(t).get(r.id);
+        if (cur && cur.updatedAt === r.updatedAt) await db.table(t).update(r.id, { synced: 1 });
+      }
+    });
+  const rows = await db.table(t).where('synced').equals(0).toArray();
+  let rowError: string | null = null;
+  for (let i = 0; i < rows.length; i += 200) {
+    const chunk = rows.slice(i, i + 200);
+    const { error } = await sb.from(t).upsert(chunk.map((r) => toRemote(t, r)));
+    if (!error) {
+      await markSynced(chunk);
+      continue;
+    }
+    // One bad record must not stop every other record from being saved: retry them one by one.
+    let ok = 0;
+    for (const r of chunk) {
+      const res = await sb.from(t).upsert([toRemote(t, r)]);
+      if (res.error) rowError = res.error.message;
+      else {
+        ok++;
+        await markSynced([r]);
+      }
+    }
+    if (ok === 0) throw error; // nothing went through: the cloud or the connection is down
+  }
+  return rowError;
+}
+
+/** Download everything that changed in the cloud since this phone last looked, page by page. */
+async function pullTable(sb: SupabaseClient, t: TableName) {
+  const saved = settings.getCursor(cursorKey(t));
+  const since = saved === EPOCH ? EPOCH : new Date(Date.parse(saved) - OVERLAP_MS).toISOString();
+  let newest = saved;
+  let after: { ts: string; id: string } | null = null;
+  for (;;) {
+    let q = sb.from(t).select('*');
+    // Page by (time, id) so rows saved at the same moment are never skipped between pages.
+    q = after
+      ? q.or(`server_updated_at.gt."${after.ts}",and(server_updated_at.eq."${after.ts}",id.gt.${after.id})`)
+      : q.gt('server_updated_at', since);
+    const { data, error } = await q.order('server_updated_at', { ascending: true }).order('id', { ascending: true }).limit(PAGE);
+    if (error) throw error;
+    if (!data?.length) break;
+    await db.transaction('rw', db.table(t), async () => {
+      for (const r of data) {
+        const incoming = toLocal(t, r);
+        const cur = await db.table(t).get(incoming.id);
+        if (!cur || incoming.updatedAt > cur.updatedAt || (cur.synced === 1 && incoming.updatedAt === cur.updatedAt)) {
+          await db.table(t).put(incoming);
+        } else if (cur.synced === 1 && incoming.updatedAt < cur.updatedAt) {
+          // The cloud holds an older copy than this phone (another phone overwrote it): upload ours again.
+          await db.table(t).update(cur.id, { synced: 0 });
+        }
+      }
+    });
+    const last = data[data.length - 1];
+    if (last.server_updated_at > newest) newest = last.server_updated_at;
+    if (data.length < PAGE) break;
+    after = { ts: last.server_updated_at, id: last.id };
+  }
+  // Only ever move forward, and only to a time we actually received.
+  if (newest !== saved) settings.setCursor(cursorKey(t), newest);
+}
+
 export async function syncNow(): Promise<void> {
   if (running) {
     again = true;
@@ -121,6 +210,8 @@ export async function syncNow(): Promise<void> {
   try {
     const pending = await countPending();
     setStatus({ pending });
+    // Practice data must never reach the cloud, or it would mix with the real records.
+    if (settings.testMode) return setStatus({ state: 'off', error: null });
     const sb = getClient();
     if (!sb) return setStatus({ state: 'off' });
     const { data: sess } = await sb.auth.getSession();
@@ -130,64 +221,26 @@ export async function syncNow(): Promise<void> {
 
     setStatus({ state: 'syncing', error: null });
 
-    // 1) Push the outbox.
-    for (const t of TABLES) {
-      const rows = await db.table(t).where('synced').equals(0).toArray();
-      for (let i = 0; i < rows.length; i += 200) {
-        const chunk = rows.slice(i, i + 200);
-        const { error } = await sb.from(t).upsert(chunk.map((r) => toRemote(t, r)));
-        if (error) throw error;
-        // Mark synced only if nothing changed locally while uploading.
-        await db.transaction('rw', db.table(t), async () => {
-          for (const r of chunk) {
-            const cur = await db.table(t).get(r.id);
-            if (cur && cur.updatedAt === r.updatedAt) await db.table(t).update(r.id, { synced: 1 });
-          }
-        });
-      }
-    }
+    // 1) Upload the outbox.
+    let rowError: string | null = null;
+    for (const t of TABLES) rowError = (await pushTable(sb, t)) ?? rowError;
 
-    // 2) Pull remote changes since the cursor.
-    let cursor = settings.getCursor(DB_NAME);
-    for (const t of TABLES) {
-      let from = 0;
-      for (;;) {
-        const { data, error } = await sb
-          .from(t)
-          .select('*')
-          .gt('server_updated_at', cursor)
-          .order('server_updated_at', { ascending: true })
-          .range(from, from + 999);
-        if (error) throw error;
-        if (!data?.length) break;
-        await db.transaction('rw', db.table(t), async () => {
-          for (const r of data) {
-            const incoming = toLocal(t, r);
-            const cur = await db.table(t).get(incoming.id);
-            if (!cur || (cur.synced === 1 && incoming.updatedAt >= cur.updatedAt) || incoming.updatedAt > cur.updatedAt) {
-              await db.table(t).put(incoming);
-            }
-          }
-        });
-        if (data.length < 1000) break;
-        from += 1000;
-      }
-    }
-    // New cursor = latest server time across tables (queried separately so it is never ahead of data we saw).
-    let maxTs = cursor;
-    for (const t of TABLES) {
-      const { data } = await sb.from(t).select('server_updated_at').order('server_updated_at', { ascending: false }).limit(1);
-      const ts = data?.[0]?.server_updated_at;
-      if (ts && ts > maxTs) maxTs = ts;
-    }
-    settings.setCursor(DB_NAME, maxTs);
+    // 2) Download changes from other phones (or everything, on a new phone).
+    for (const t of TABLES) await pullTable(sb, t);
 
     // 3) Each phone makes its own starting price on first run. After the first sign-in the cloud copy
     //    arrives too, so keep only the oldest starting price and remove the extra (the removal syncs as well).
     if (await dedupeStartingPrice()) again = true;
 
     const left = await countPending();
-    setStatus({ state: left ? 'pending' : 'synced', pending: left, lastSyncedAt: Date.now() });
+    // A record the cloud refused is kept on the phone and retried; show it instead of claiming "saved".
+    if (rowError) setStatus({ state: 'error', error: rowError, pending: left, lastSyncedAt: Date.now() });
+    else setStatus({ state: left ? 'pending' : 'synced', pending: left, lastSyncedAt: Date.now() });
+    // Something to upload again (e.g. the cloud had an older copy): do it now, not in a minute.
+    if (left && !rowError && followUps < 3) {
+      followUps++;
+      again = true;
+    } else followUps = 0;
   } catch (e: any) {
     setStatus({ state: navigator.onLine ? 'error' : 'offline', error: e?.message ?? String(e), pending: await countPending() });
   } finally {

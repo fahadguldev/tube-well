@@ -1,4 +1,4 @@
-import { db } from './db';
+import { db, uuid } from './db';
 import { amountFor, billedMinutes, rateAt } from './billing';
 import type { Customer, Payment, Session } from './types';
 
@@ -13,7 +13,6 @@ function changed() {
 }
 export const notifyLocalChange = changed;
 
-const uuid = () => crypto.randomUUID();
 const stamp = () => ({ updatedAt: Date.now(), synced: 0 as const });
 
 export class AlreadyRunningError extends Error {

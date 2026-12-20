@@ -8,6 +8,7 @@ import { balanceOf, monthRange, monthStatement, rateAt, sessionAmount } from '..
 import { buzz, useNow, useWakeLock } from '../lib/device';
 import { formatClock, formatDate, formatMonth, formatTime } from '../lib/format';
 import { settings } from '../lib/settings';
+import { buildBillMessage, toWhatsAppNumber } from '../lib/whatsapp';
 import type { Customer as CustomerT, Payment, Session } from '../lib/types';
 
 type Item = { kind: 's'; at: number; s: Session } | { kind: 'p'; at: number; p: Payment };
@@ -63,17 +64,36 @@ export function Customer({ id }: { id: string }) {
   };
 
   const whatsapp = () => {
-    const msg = t('shareMsg', {
-      name: customer.name,
-      time: duration(balance.minutes),
-      billed: money(balance.billed),
-      paid: money(balance.paid),
-      due: money(balance.due),
-    });
-    let phone = customer.phone.replace(/[^\d+]/g, '');
-    if (phone.startsWith('+')) phone = phone.slice(1);
-    else if (phone.startsWith('0') && settings.countryCode) phone = settings.countryCode + phone.slice(1);
-    else if (!settings.countryCode) phone = '';
+    const recent = sessions
+      .filter((s) => !s.running)
+      .slice(0, 5)
+      .map((s) => ({ date: formatDate(s.startAt, lang), time: duration(s.minutes), amount: money(s.amount) }));
+    const msg = buildBillMessage(
+      {
+        name: customer.name,
+        date: formatDate(Date.now(), lang),
+        time: duration(balance.minutes),
+        billed: money(balance.billed),
+        paid: money(balance.paid),
+        due: balance.due,
+        dueText: money(Math.abs(balance.due)),
+        recent,
+      },
+      {
+        greeting: t('waGreeting'),
+        title: t('waTitle'),
+        totalTime: t('waTotalTime'),
+        totalBill: t('waTotalBill'),
+        paid: t('waPaid'),
+        remaining: t('waRemaining'),
+        allClear: t('waAllClear'),
+        advance: t('waAdvance'),
+        recent: t('waRecent'),
+        thanks: t('waThanks'),
+      },
+    );
+    // Opens this customer's own chat directly when a number is saved.
+    const phone = toWhatsAppNumber(customer.phone, settings.countryCode);
     window.open(`https://wa.me/${phone}?text=${encodeURIComponent(msg)}`, '_blank');
   };
 
@@ -144,6 +164,16 @@ export function Customer({ id }: { id: string }) {
           />
         </div>
 
+        {/* Add time by hand: right under the main actions so no scrolling is needed */}
+        <button
+          type="button"
+          onClick={() => admin.editSessionAdmin(customer.id, currentRate)}
+          className="press w-full h-12 rounded-2xl border-2 border-dashed border-line text-ink-mute font-bold flex items-center justify-center gap-2"
+        >
+          <Icon name="lock" size={16} />
+          {t('addSession')}
+        </button>
+
         {/* Month statement */}
         <Card className="p-4">
           <div className="flex items-center gap-2">
@@ -181,14 +211,6 @@ export function Customer({ id }: { id: string }) {
           ))
         )}
 
-        <button
-          type="button"
-          onClick={() => admin.editSessionAdmin(customer.id, currentRate)}
-          className="press w-full h-12 rounded-2xl border-2 border-dashed border-line text-ink-mute font-bold flex items-center justify-center gap-2"
-        >
-          <Icon name="lock" size={16} />
-          {t('addSession')}
-        </button>
       </main>
     </div>
   );

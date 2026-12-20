@@ -4,6 +4,11 @@
 
 create or replace function public.tw_touch() returns trigger language plpgsql as $$
 begin
+  -- Never let an older copy (e.g. from a phone that was offline) replace a newer one.
+  -- Keep the newer row and give it a fresh server time, so the older phone downloads it.
+  if tg_op = 'UPDATE' and new.updated_at_ms < old.updated_at_ms then
+    new := old;
+  end if;
   new.server_updated_at := clock_timestamp();
   if new.owner_id is null then new.owner_id := auth.uid(); end if;
   return new;

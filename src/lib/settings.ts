@@ -60,7 +60,8 @@ export const settings = {
     set(KEYS.testMode, v ? '1' : null);
   },
   get countryCode(): string {
-    return get(KEYS.countryCode) ?? '';
+    // Pakistan by default, so local numbers (0300…) open the right WhatsApp chat with no setup.
+    return get(KEYS.countryCode) || '92';
   },
   set countryCode(v: string) {
     set(KEYS.countryCode, v);
