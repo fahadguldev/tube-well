@@ -1,0 +1,45 @@
+{
+  "packageId": "com.tubewellhisaab.app",
+  "host": "tube-well-hisaab.vercel.app",
+  "name": "Tube-Well Hisaab",
+  "launcherName": "Tube-Well",
+  "display": "standalone",
+  "orientation": "portrait",
+  "themeColor": "#15803D",
+  "themeColorDark": "#15803D",
+  "navigationColor": "#F8FAFC",
+  "navigationColorDark": "#F8FAFC",
+  "navigationDividerColor": "#F8FAFC",
+  "navigationDividerColorDark": "#F8FAFC",
+  "backgroundColor": "#F8FAFC",
+  "enableNotifications": false,
+  "startUrl": "/",
+  "iconUrl": "https://tube-well-hisaab.vercel.app/icon-512.png",
+  "maskableIconUrl": "https://tube-well-hisaab.vercel.app/icon-512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "C:\\Users\\wasee\\Desktop\\fahad\\tube-well-signing\\tube-well.keystore",
+    "alias": "tubewell"
+  },
+  "appVersionName": "1.0.0",
+  "appVersionCode": 1,
+  "shortcuts": [],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://tube-well-hisaab.vercel.app/manifest.webmanifest",
+  "fallbackType": "customtabs",
+  "features": {},
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": false,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://tube-well-hisaab.vercel.app/",
+  "minSdkVersion": 21,
+  "fingerprints": [
+    {
+      "name": "tube-well signing key",
+      "value": "96:A5:37:A8:A7:8B:F1:10:4D:00:39:2D:81:8C:F6:31:BC:53:D3:BA:A3:F7:C3:B5:AD:24:B1:DA:ED:72:33:AE"
+    }
+  ]
+}

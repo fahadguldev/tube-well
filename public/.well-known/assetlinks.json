@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.tubewellhisaab.app",
+      "sha256_cert_fingerprints": [
+        "96:A5:37:A8:A7:8B:F1:10:4D:00:39:2D:81:8C:F6:31:BC:53:D3:BA:A3:F7:C3:B5:AD:24:B1:DA:ED:72:33:AE"
+      ]
+    }
+  }
+]
