@@ -21,8 +21,8 @@
     "path": "C:\\Users\\wasee\\Desktop\\fahad\\tube-well-signing\\tube-well.keystore",
     "alias": "tubewell"
   },
-  "appVersionName": "1.0.0",
-  "appVersionCode": 1,
+  "appVersionName": "1.0.1",
+  "appVersionCode": 2,
   "shortcuts": [],
   "generatorApp": "bubblewrap-cli",
   "webManifestUrl": "https://tube-well-hisaab.vercel.app/manifest.webmanifest",
