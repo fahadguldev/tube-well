@@ -1,0 +1,8 @@
+# Never upload secrets or the Android app build to Vercel.
+.env
+.env*
+!.env.example
+*.local
+*.keystore
+*.jks
+twa/
